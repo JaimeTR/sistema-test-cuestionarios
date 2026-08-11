@@ -1,0 +1,268 @@
+// This is your Prisma schema file
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  ADMIN
+  RESEARCHER
+  PARTICIPANT
+}
+
+enum QuestionnaireStatus {
+  DRAFT
+  PUBLISHED
+  CLOSED
+}
+
+enum QuestionType {
+  LIKERT
+  SINGLE_CHOICE
+  MULTIPLE_CHOICE
+  TEXT
+  NUMBER
+}
+
+enum TestApplicationType {
+  PRE_TEST
+  POST_TEST
+}
+
+enum TestApplicationStatus {
+  DRAFT
+  ACTIVE
+  CLOSED
+}
+
+enum TestParticipantStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+}
+
+model Organization {
+  id             String   @id @default(cuid())
+  name           String
+  slug           String   @unique
+  description    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  users          User[]
+  questionnaires Questionnaire[]
+  participants   Participant[]
+  applications   TestApplication[]
+
+  @@map("organizations")
+}
+
+model User {
+  id            String     @id @default(cuid())
+  email         String     @unique
+  passwordHash  String
+  name          String
+  role          UserRole   @default(RESEARCHER)
+  isActive      Boolean    @default(true)
+  lastLoginAt   DateTime?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  createdQuestionnaires Questionnaire[] @relation("QuestionnaireCreator")
+  updatedQuestionnaires Questionnaire[] @relation("QuestionnaireUpdater")
+  createdApplications   TestApplication[] @relation("ApplicationCreator")
+  createdParticipants   Participant[] @relation("ParticipantCreator")
+
+  @@map("users")
+}
+
+model Questionnaire {
+  id              String   @id @default(cuid())
+  title           String
+  description     String?
+  instructions    String?
+  institution     String?
+  school          String?
+  documentType    String?
+  author          String?
+  status          QuestionnaireStatus @default(DRAFT)
+  isDemo          Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  organizationId  String
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  createdById     String
+  createdBy       User @relation("QuestionnaireCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  updatedById     String?
+  updatedBy       User? @relation("QuestionnaireUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  dimensions      Dimension[]
+  questions       Question[]
+  applications    TestApplication[]
+
+  @@index([organizationId])
+  @@index([createdById])
+  @@map("questionnaires")
+}
+
+model Dimension {
+  id              String   @id @default(cuid())
+  name            String
+  description     String?
+  order           Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  questionnaireId String
+  questionnaire   Questionnaire @relation(fields: [questionnaireId], references: [id], onDelete: Cascade)
+
+  questions       Question[]
+
+  @@index([questionnaireId])
+  @@map("dimensions")
+}
+
+model Question {
+  id              String       @id @default(cuid())
+  question        String
+  description     String?
+  type            QuestionType @default(LIKERT)
+  required        Boolean      @default(true)
+  order           Int          @default(0)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  questionnaireId String
+  questionnaire   Questionnaire @relation(fields: [questionnaireId], references: [id], onDelete: Cascade)
+
+  dimensionId     String?
+  dimension       Dimension?   @relation(fields: [dimensionId], references: [id], onDelete: SetNull)
+
+  options         Option[]
+  responses       TestResponse[]
+
+  @@index([questionnaireId])
+  @@index([dimensionId])
+  @@map("questions")
+}
+
+model Option {
+  id         String   @id @default(cuid())
+  label      String
+  value      String
+  order      Int      @default(0)
+
+  questionId String
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  responses  TestResponse[]
+
+  @@index([questionId])
+  @@map("options")
+}
+
+model Participant {
+  id              String   @id @default(cuid())
+  name            String
+  email           String?
+  documentNumber  String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  organizationId  String
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  createdById     String
+  createdBy       User @relation("ParticipantCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  testParticipants TestParticipant[]
+
+  @@unique([organizationId, documentNumber])
+  @@index([organizationId])
+  @@map("participants")
+}
+
+model TestApplication {
+  id              String   @id @default(cuid())
+  name            String
+  type            TestApplicationType
+  status          TestApplicationStatus @default(DRAFT)
+  startsAt        DateTime?
+  endsAt          DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  organizationId  String
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  questionnaireId String
+  questionnaire   Questionnaire @relation(fields: [questionnaireId], references: [id], onDelete: Cascade)
+
+  createdById     String
+  createdBy       User @relation("ApplicationCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  testParticipants TestParticipant[]
+
+  @@index([organizationId])
+  @@index([questionnaireId])
+  @@map("test_applications")
+}
+
+model TestParticipant {
+  id                  String   @id @default(cuid())
+  status              TestParticipantStatus @default(PENDING)
+  startedAt           DateTime?
+  completedAt         DateTime?
+  ipAddress           String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  testApplicationId   String
+  testApplication     TestApplication @relation(fields: [testApplicationId], references: [id], onDelete: Cascade)
+
+  participantId       String
+  participant         Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+
+  responses           TestResponse[]
+
+  @@unique([testApplicationId, participantId])
+  @@index([testApplicationId])
+  @@index([participantId])
+  @@map("test_participants")
+}
+
+model TestResponse {
+  id                String   @id @default(cuid())
+  value             Int
+  textValue         String?
+  answeredAt        DateTime @default(now())
+  ipAddress         String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  testParticipantId String
+  testParticipant   TestParticipant @relation(fields: [testParticipantId], references: [id], onDelete: Cascade)
+
+  questionId        String
+  question          Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  optionId          String?
+  option            Option?  @relation(fields: [optionId], references: [id], onDelete: SetNull)
+
+  @@unique([testParticipantId, questionId])
+  @@index([testParticipantId])
+  @@index([questionId])
+  @@map("test_responses")
+}

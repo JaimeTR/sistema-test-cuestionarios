@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+
+# Builds
+build/
+dist/
+
+# Environment & secrets
+.env*
+!.env.example
+
+# Prisma generated client
+/src/generated/prisma
+
+# Local test data (JSON antiguo — la app usa Supabase)
+data/
+
+# Playwright / testing artifacts
+.playwright-mcp/
+
+# AI agent local configs
+.agents/
+.claude/
+.windsurf/
+skills-lock.json
+
+# AI Studio metadata
+metadata.json
+
+# OS
+.DS_Store
+*.log
